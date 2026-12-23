@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rule Rookie Village</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101418;color:#e8edf2;font:14px/1.4 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 320px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:17px;margin:0 0 6px}h2{font-size:12px;margin:0 0 6px;color:#8fa0b3;text-transform:uppercase;letter-spacing:.06em}
+canvas{display:block;width:100%;border-radius:8px}#map{background:#4d7c46;aspect-ratio:5/4;touch-action:none}
+@media(max-width:860px){#map{aspect-ratio:4/5}}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{background:#232c37;color:#e8edf2;border:1px solid #374556;border-radius:6px;padding:8px 10px;font:inherit;cursor:pointer}
+button.on{background:#d6219c;border-color:#d6219c}
+.card{background:#1a2028;border-radius:8px;padding:10px;margin-bottom:10px}
+.dmg{height:10px;background:#2c3642;border-radius:5px;overflow:hidden}.dmg i{display:block;height:100%;background:#ef4444;width:0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 0;text-align:right}td:first-child,th:first-child{text-align:left}th{color:#8fa0b3;font-weight:500}
+#log div{border-bottom:1px solid #2c3642;padding:2px 0}small{color:#8fa0b3}
+#help{margin:10px 0 0;padding-left:18px;font-size:13px;color:#b7c4d3}#help li{margin:3px 0}#help b{color:#e8edf2}
+#nav{display:flex;align-items:center;gap:10px;background:#1a2028;border-radius:8px;padding:8px 12px;margin-bottom:6px}#nav>div{min-width:0}#nav b{display:block;font-size:17px}#nav small{display:block}#arrow{font-size:24px;color:#ff2fb3;display:inline-block}#drops{margin-left:auto;text-align:right;white-space:nowrap}
+#addr{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+</style></head><body>
+<main>
+<section>
+<h1>🚗 Rule Rookie Village</h1>
+<div id="nav"><span id="arrow">➤</span><div><b id="addr"></b><small id="then"></small></div><div id="drops"></div></div>
+<canvas id="map"></canvas>
+<div class="bar">
+<button id="follow">Follow car</button>
+<button id="zout">−</button><button id="zin">+</button>
+<button id="speed">Speed 1×</button>
+<button id="train" class="on">Training: on</button>
+<button id="pause">Pause</button>
+<button id="brk">Break a light</button>
+<button id="lane">Red cross</button>
+<button id="skip">Skip address</button>
+<button id="route">Route: off</button>
+<button id="mode"></button>
+<button id="rookie">Watch a rookie</button>
+<button id="reset">Forget everything</button>
+</div>
+<ul id="help">
+<li><b>Follow car / Show map</b>: keep the view on the pink car, or show the whole map.</li>
+<li><b>− / +</b>: zoom out or in.</li>
+<li><b>Speed 1× / 3× / 8×</b>: how fast the traffic you watch moves.</li>
+<li><b>Training on / off</b>: practice rides in the background. Off means the brain stops learning.</li>
+<li><b>Pause / Resume</b>: freeze or continue the traffic you watch. Training goes on.</li>
+<li><b>Break a light</b>: the nearest working traffic light starts blinking amber for about half a minute.</li>
+<li><b>Tap a street</b>: make that spot the next delivery address.</li>
+<li><b>Route: off / on</b>: show or hide the dashed route to the next address.</li>
+<li><b>Skip address</b>: drop this delivery and go to the next one.</li>
+<li><b>Red cross</b>: closes one lane at the nearest motorway matrix sign.</li>
+<li><b>Brain: facts only / with hints</b>: switch brains. Facts: only what a driver can see. Hints: also conclusions such as “give way”.</li>
+<li><b>Watch a rookie / Back to trained car</b>: drive with an untrained brain, to compare.</li>
+<li><b>Forget everything</b>: erase what the selected brain has learned and start at generation 0.</li>
+</ul>
+<p><small>The <b style="color:#ff4fc3">pink car</b> is a delivery van on a round. Route, steering and parking are automatic. It knows no traffic rules. It only learns from fines, crashes and a reward for distance. Its neural network controls gas, brake and which motorway lane to use. Tap a traffic light to break (or repair) it. Drag the map to look around. Cycle paths are red, one-way streets have white arrows, and the motorway has matrix signs that close lanes with a red cross.</small></p>
+</section>
+<aside>
+<div class="card"><h2>Pink car</h2><div id="status"></div><div class="dmg"><i id="dmg"></i></div><div id="log"></div></div>
+<div class="card"><h2>Learning: fines per km</h2><canvas id="chart" height="110"></canvas><div id="gen"></div></div>
+<div class="card"><h2>Offences per km</h2><table id="rules"></table></div>
+<div class="card"><h2>What it sees now</h2><canvas id="net" height="340"></canvas></div>
+</aside>
+</main>
+<script>
+/*SIM*/
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let mode='facts';try{mode=localStorage.getItem('rrvMode')||'facts'}catch(e){}
+const key=(m=mode)=>'rrv4-'+m,store={get(m){try{return JSON.parse(localStorage.getItem(key(m)))}catch(e){return null}},set(v){try{localStorage.setItem(key(),JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(key())}catch(e){}}};
+let trainer,world,brain,training=true,paused=false,speed=1,follow=innerWidth<860,rookie=false,lives=1,wreckAt=0,log=[],popups=[],seed=Date.now()%1e9|0;
+function init(load){trainer=new Trainer(seed++,{mode});const s=load&&store.get();
+ if(s&&s.w&&s.w.length===trainer.champion.w.length){trainer.champion=new Brain(Float32Array.from(s.w),mode);trainer.pop[0]=trainer.champion;for(let i=1;i<16;i++){const c=new Brain(Float32Array.from(s.w),mode);for(let j=0;j<c.w.length;j++)c.w[j]+=(Math.random()-.5)*.2;trainer.pop[i]=c}trainer.history=s.h;trainer.gen=s.g}
+ rookie=false;newWorld(42);lives=1;log=[];$('log').innerHTML=''}
+function liveBrain(){return rookie?Brain.random(mulberry(seed++),mode):trainer.champion}
+function newCar(){brain=liveBrain();world.respawnLearner(brain);wreckAt=0}
+function newWorld(){brain=liveBrain();world=new World(seed++,{brain});world.startRound();wreckAt=0;popups=[]}
+// ---------- drawing ----------
+const cv=$('map'),g=cv.getContext('2d');let view={s:1,ox:0,oy:0},zoom=1,cam={x:W/2,y:H/2};
+const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const circ=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+function line(x1,y1,x2,y2,c,w,dash){g.strokeStyle=c;g.lineWidth=w;g.setLineDash(dash||[]);g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([])}
+function poly(pts,c,w,dash){g.strokeStyle=c;g.lineWidth=w;g.setLineDash(dash||[]);g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.stroke();g.setLineDash([])}
+const shift=(pts,d)=>pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],l=Math.hypot(b.x-a.x,b.y-a.y)||1;return{x:p.x-(b.y-a.y)/l*d,y:p.y+(b.x-a.x)/l*d}});
+const MW=LINKS.filter(l=>l.kind==='motorway').map(l=>({l,mid:shift(l.pts,-2),left:shift(l.pts,-6),right:shift(l.pts,2)}));
+// draw each ramp all the way onto its roundabout (the driving path turns off just before it)
+const reach=(end,n)=>{const d=Math.hypot(end.x-n.x,end.y-n.y),k=24/d;return{x:n.x+(end.x-n.x)*k,y:n.y+(end.y-n.y)*k}};
+const RAMPS=LINKS.filter(l=>l.kind==='ramp').map(l=>{const p=[...l.pts],A=NODES[l.from],B=NODES[l.to];if(A.type==='round')p.unshift(reach(p[0],A));if(B.type==='round')p.push(reach(p[p.length-1],B));return{pts:p}}),BRIDGES=RAMPS.map(l=>l.pts.filter(p=>p.h)).filter(a=>a.length>1);
+const DECO=(()=>{const r=mulberry(11),out=[],segs=[];for(const l of LINKS)for(let i=1;i<l.pts.length;i++)segs.push([l.pts[i-1],l.pts[i],14]);WALK.pts.forEach((a,i)=>{for(const e of WALK.adj[i])segs.push([a,WALK.pts[e.to],4])});
+ for(let i=0;i<9000&&out.length<900;i++){const x=10+r()*(W-20),y=10+r()*(H-20),village=x>330&&x<1170&&y>300&&y<900,tree=!village||r()<.35,w=tree?0:10+r()*10,h=tree?0:9+r()*9,rad=tree?3+r()*3.5:Math.hypot(w,h)/2;
+  if(segs.some(([a,b,m])=>{const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));return (a.x+dx*t-x)**2+(a.y+dy*t-y)**2<(rad+m)**2}))continue;
+  if(NODES.some(n=>(n.x-x)**2+(n.y-y)**2<(36+rad)**2)||out.some(d=>(d.x-x)**2+(d.y-y)**2<(d.rad+rad+1)**2))continue;
+  out.push({x,y,w,h,tree,rad,c:['#b5543a','#8d6e63','#c9a66b','#7b5d8e','#5c7a99','#a3473d'][r()*6|0]})}return out})();
+const ASPHALT='#454b54',BIKEC='#a4524a',KERB='#b9b2a3';
+let box=[0,0,W,H];const vis=(x,y,m=30)=>x>box[0]-m&&x<box[2]+m&&y>box[1]-m&&y<box[3]+m;
+// viaducts: same widths as the ramp so the road runs straight on; drawn over the traffic below
+function drawBridges(){g.lineCap='butt';for(const b of BRIDGES){g.save();g.translate(2.2,3.2);poly(b,'#0005',8.4);g.restore();poly(b,'#8d939c',8.6);poly(b,'#d7d9dd',7);poly(b,'#3b4048',5.8)}g.lineCap='round'}
+function drawMap(){g.lineCap='round';g.lineJoin='round';
+ for(const d of DECO){if(!vis(d.x,d.y))continue;if(d.tree){circ(d.x,d.y,d.rad,'#2f5d34');circ(d.x-1,d.y-1,d.rad*.55,'#3f7a43')}else{rect(d.x-d.w/2,d.y-d.h/2,d.w,d.h,d.c);rect(d.x-d.w/2,d.y-.5,d.w,1,'#0004')}}
+ WALK.pts.forEach((a,i)=>{for(const e of WALK.adj[i])if(e.z<0&&e.to>i){const b=WALK.pts[e.to];line(a.x,a.y,b.x,b.y,'#d8c9a3',2.8)}});
+ // motorway and ramps
+ for(const m of MW)poly(m.mid,'#d7d9dd',11.5);for(const l of RAMPS)poly(l.pts,'#d7d9dd',7);
+ for(const m of MW)poly(m.mid,'#3b4048',10);for(const l of RAMPS)poly(l.pts,'#3b4048',5.8);
+ for(const m of MW)poly(m.mid,'#fff',.35,[5,6]);
+ // streets: kerb, cycle paths, carriageway
+ const ends=R=>[NODES[R.a],NODES[R.b]];
+ for(const R of ROADS){const[A,B]=ends(R);line(A.x,A.y,B.x,B.y,KERB,R.oneway?7.6:13.6)}
+ for(const R of ROADS){if(!R.bike)continue;const[A,B]=ends(R),L=Math.hypot(B.x-A.x,B.y-A.y),nx=-(B.y-A.y)/L,ny=(B.x-A.x)/L;for(const o of R.oneway?[BIKE]:[OFF+BIKE,-OFF-BIKE])line(A.x+nx*o,A.y+ny*o,B.x+nx*o,B.y+ny*o,BIKEC,2.6)}
+ for(const R of ROADS){const[A,B]=ends(R);line(A.x,A.y,B.x,B.y,R.limit===30?'#57504d':ASPHALT,R.oneway?6:12)}
+ for(const R of ROADS){const[A,B]=ends(R),L=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/L,uy=(B.y-A.y)/L,t0=TRIM[A.type],t1=TRIM[B.type];
+  if(!R.oneway)line(A.x+ux*t0,A.y+uy*t0,B.x-ux*t1,B.y-uy*t1,'#dfe3e8',.4,[4,4]);
+  else for(let d=t0+14;d<L-t1-8;d+=34){const x=A.x+ux*d,y=A.y+uy*d;g.fillStyle='#fff';g.beginPath();g.moveTo(x+ux*5,y+uy*5);g.lineTo(x-uy*1.8+ux,y+ux*1.8+uy);g.lineTo(x+uy*1.8+ux,y-ux*1.8+uy);g.fill();line(x-ux*3,y-uy*3,x+ux,y+uy,'#fff',.8)}}
+ for(const n of NODES){if(!vis(n.x,n.y))continue;if(n.type==='round'){circ(n.x,n.y,28.5,KERB);circ(n.x,n.y,27,ASPHALT);
+   // open the kerb where a road or ramp joins, so it runs straight onto the roundabout
+   g.lineCap='butt';for(const l of [...n.in,...n.out]){const inward=l.to===n.id;let q;if(l.kind==='ramp')q=inward?l.pts[l.pts.length-1]:l.pts[0];else q=NODES[inward?l.from:l.to];
+    const d=Math.hypot(q.x-n.x,q.y-n.y),ux=(q.x-n.x)/d,uy=(q.y-n.y)/d,wd=l.kind==='ramp'?5.8:l.road.oneway?6:12;
+    line(n.x+ux*22,n.y+uy*22,n.x+ux*30.5,n.y+uy*30.5,l.kind!=='ramp'&&l.road.limit===30?'#57504d':ASPHALT,wd)}g.lineCap='round';
+   g.strokeStyle=BIKEC;g.lineWidth=2.6;g.beginPath();g.arc(n.x,n.y,24.4,0,7);if(n.id<30)g.stroke();circ(n.x,n.y,13,KERB);circ(n.x,n.y,11,'#4d7c46');circ(n.x,n.y,4,'#e8b84b')}
+  else if(['lights','priority','equal'].includes(n.type))rect(n.x-6,n.y-6,12,12,ASPHALT)}
+ // cycle crossings: one neat row of small white blocks along the outer edge, as on Dutch roads
+ for(const l of LINKS){if(!l.bike||NODES[l.to].type==='round'||NODES[l.to].type==='bend')continue;const e=l.pts[l.pts.length-1],o=BIKE+1.2,x=e.x-l.u1y*o,y=e.y+l.u1x*o,t=TRIM[NODES[l.to].type]*2;
+  g.lineCap='butt';line(x+l.u1x*1.5,y+l.u1y*1.5,x+l.u1x*(t-1.5),y+l.u1y*(t-1.5),'#ffffffaa',.8,[1.2,2]);g.lineCap='round'}
+ for(const z of ZEBRAS){if(!vis(z.x,z.y))continue;g.save();g.translate(z.x,z.y);g.rotate(Math.atan2(z.uy,z.ux));const half=z.road.oneway?6.5:10;for(let i=-half;i<half-.5;i+=2.2)rect(-2.5,i,5,1.2,'#fff');g.restore()}
+ // signs, give-way teeth and traffic lights per approach
+ for(const l of LINKS){const n=NODES[l.to],e=l.pts[l.pts.length-1];if(!vis(e.x,e.y)||l.kind==='motorway')continue;
+  if(l.kind==='ramp'&&n.type!=='round')continue;const axis=Math.abs(l.u1x)>.5?'h':'v',lt=world.lights[n.id];
+  const yieldHere=n.type==='round'||(n.type==='priority'&&axis!==n.prio)||(lt&&lt.broken>0&&axis!==n.prio);
+  g.save();g.translate(e.x,e.y);g.rotate(Math.atan2(l.u1y,l.u1x));
+  if(yieldHere)for(let i=-2.4;i<2.2;i+=1.6){g.fillStyle='#fff';g.beginPath();g.moveTo(1,i);g.lineTo(1,i+1.2);g.lineTo(-1,i+.6);g.fill()}else if(lt)rect(0,-2.6,.9,5.2,'#fff');g.restore();
+  const px=e.x-l.u1y*4.6,py=e.y+l.u1x*4.6;
+  if(n.type==='priority'&&axis===n.prio){g.save();g.translate(px,py);g.rotate(Math.PI/4);rect(-2,-2,4,4,'#fff');rect(-1.3,-1.3,2.6,2.6,'#f5b700');g.restore()}
+  if(lt){const st=world.lightState(n.id,axis),blink=(world.t*2|0)%2;rect(px-1.7,py-4.4,3.4,8.8,'#111');circ(px,py-2.7,1.15,st==='red'?'#ff3b30':'#3a1512');circ(px,py,1.15,st==='amber'||(st==='off'&&blink)?'#ffb000':'#3a2a0a');circ(px,py+2.7,1.15,st==='green'?'#30e060':'#0d2e17')}}
+ g.textAlign='center';g.textBaseline='alphabetic';
+ for(const R of ROADS){const[A,B]=ends(R),L=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/L,uy=(B.y-A.y)/L;
+  if(R.oneway){const t=TRIM[B.type]+3,x=B.x-ux*t-uy*-5.5,y=B.y-uy*t+ux*-5.5;circ(x,y,2.8,'#d22');rect(x-1.8,y-.55,3.6,1.1,'#fff')}
+  if(R.limit===30&&R.kind==='street'){const x=A.x+ux*L*.3-uy*16,y=A.y+uy*L*.3+ux*16;circ(x,y,4,'#d22');circ(x,y,3,'#fff');g.fillStyle='#111';g.font='bold 4.5px system-ui';g.fillText('30',x,y+1.6)}}
+ // speed limit signs in the right-hand verge of the motorway and the ramps
+ for(const l of LINKS){if(l.kind!=='motorway'&&l.kind!=='ramp')continue;const at=[];if(l.kind==='ramp')at.push(l.len*.5);else{for(let s=45;s<l.len-30;s+=230)at.push(s)}
+  for(const s of at){const p=world.pointOn(l,s),q=world.pointOn(l,s+2),d=Math.hypot(q.x-p.x,q.y-p.y)||1,off=l.kind==='ramp'?8:9,x=p.x-(q.y-p.y)/d*off,y=p.y+(q.x-p.x)/d*off;if(!vis(x,y))continue;
+   circ(x,y,5.2,'#d22');circ(x,y,4,'#fff');g.fillStyle='#111';g.font=`bold ${l.limit>=100?4:4.8}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillText(l.limit,x,y+.2);g.textBaseline='alphabetic'}}
+ // matrix signs as on Dutch motorways: dark when all is well; an arrow to move over, then red crosses repeated along the closed lane
+ for(const l of LINKS){const sg=world.signs[l.id];if(!sg)continue;const posts=[];if(l.gantry>100)posts.push({s:l.gantry-90,warn:true});for(let s=l.gantry;s<=l.len-25;s+=130)posts.push({s});
+  for(const post of posts){const p=world.pointOn(l,post.s),q=world.pointOn(l,post.s+2),d=Math.hypot(q.x-p.x,q.y-p.y)||1,dx=(q.x-p.x)/d,dy=(q.y-p.y)/d,nx=-dy,ny=dx;if(!vis(p.x,p.y))continue;
+   const at=(a,t)=>({x:p.x+nx*a+dx*t,y:p.y+ny*a+dy*t}),stroke=(a,b,c,w)=>line(a.x,a.y,b.x,b.y,c,w);
+   g.lineCap='butt';stroke(at(-9.5,1.6),at(5.5,1.6),'#0004',1.6);stroke(at(-9.5,0),at(5.5,0),'#9aa1ab',1.3);for(const a of[-9.5,5.5]){const c=at(a,0);rect(c.x-1,c.y-1,2,2,'#6b7280')}g.lineCap='round';
+   for(const k of[0,1]){const c=-4*k,box=[at(c-1.9,-1.9),at(c+1.9,-1.9),at(c+1.9,1.9),at(c-1.9,1.9)];g.fillStyle='#0b0d10';g.beginPath();box.forEach((b,i)=>i?g.lineTo(b.x,b.y):g.moveTo(b.x,b.y));g.fill();
+    if(sg.lane===null)continue;const closed=sg.lane===k;
+    if(post.warn){if(closed){const to=k?1:-1,tip=at(c+1.2*to,1.2),on=(world.t*2|0)%2?'#fff':'#ffd21f';stroke(at(c-1.2*to,-1.2),tip,on,.7);stroke(tip,at(c+1.2*to,-.3),on,.7);stroke(tip,at(c+.3*to,1.2),on,.7)}}
+    else if(closed){stroke(at(c-1.3,-1.3),at(c+1.3,1.3),'#ff2a20',.85);stroke(at(c+1.3,-1.3),at(c-1.3,1.3),'#ff2a20',.85)}
+    else{stroke(at(c,-1.4),at(c,1.4),'#38e064',.75);stroke(at(c,1.4),at(c-1,.3),'#38e064',.75);stroke(at(c,1.4),at(c+1,.3),'#38e064',.75)}}}}}
+const COL={van:'#e8e8e8',truck:'#d97706',bus:'#eab308',moto:'#222',scooter:'#14b8a6',bike:'#f97316',tractor:'#2e9e3f',garbage:'#667a3a',police:'#f4f7fb',ambulance:'#fde047',fire:'#dc2626'};
+function drawVehicle(v){g.save();g.translate(v.x,v.y);g.rotate(Math.atan2(v.dy,v.dx));g.scale(1.2,1.2);const L=v.len,Wd=v.wid,k=v.kind;
+ if(k==='bike'||k==='moto'||k==='scooter'){rect(-L/2,-.3,L,.6,'#111');circ(-.1,0,Wd*.55,k==='bike'?`hsl(${v.hue},75%,55%)`:COL[k]);circ(.2,0,.35,'#f1c9a5')}
+ else{const c=k==='learner'?'#ff2fb3':k==='car'?`hsl(${v.hue},55%,55%)`:COL[k];
+  rect(-L/2,-Wd/2,L,Wd,c);rect(L/2-1.6,-Wd/2+.2,.9,Wd-.4,'#1d3550');
+  if(k==='truck')rect(-L/2,-Wd/2,L-3,Wd,'#cbd5e1');if(k==='police'){rect(-1.5,-Wd/2,2,.5,'#1d4ed8');rect(-1.5,Wd/2-.5,2,.5,'#1d4ed8')}
+  if(k==='ambulance')rect(-1.5,-.3,2,.6,'#dc2626');if(k==='fire')rect(-L/2+.5,-.5,L-4,1,'#ddd');if(k==='tractor'){rect(-L/2,-Wd/2-.4,2,.8,'#111');rect(-L/2,Wd/2-.4,2,.8,'#111')}
+  if(v.v<.5&&k==='learner'||v.out<-.15){rect(-L/2,-Wd/2,.5,.6,'#f00');rect(-L/2,Wd/2-.6,.5,.6,'#f00')}}
+ const bl=world.blinker(v);if(bl&&(world.t*3|0)%2===0){const r=KINDS[k].len<3?.45:.7;for(const y of bl===2?[-Wd/2,Wd/2]:[bl*Wd/2]){circ(L/2-.3,y,r,'#ffb000');circ(-L/2+.3,y,r,'#ffb000')}}
+ if(v.siren){const f=(world.t*8|0)%2;circ(0,-.6,.8,f?'#2563ff':'#bcd');circ(0,.6,.8,f?'#bcd':k==='police'?'#ff2222':'#2563ff');g.globalAlpha=.22;circ(0,0,f?9:7,k==='police'&&!f?'#ff3333':'#3b82ff');g.globalAlpha=1}
+ g.restore()}
+function draw(){const dpr=devicePixelRatio||1,cw=cv.clientWidth,ch=cv.clientHeight;if(cv.width!==(cw*dpr|0)||cv.height!==(ch*dpr|0)){cv.width=cw*dpr;cv.height=ch*dpr}
+ const L=world.learner;if(follow){cam.x=L.x;cam.y=L.y}
+ const base=follow?cv.width/(innerWidth<860?190:300):Math.min(cv.width/W,cv.height/H),s=base*zoom,ox=cv.width/2-cam.x*s,oy=cv.height/2-cam.y*s;
+ view={s,ox,oy};box=[-ox/s,-oy/s,(cv.width-ox)/s,(cv.height-oy)/s];g.setTransform(1,0,0,1,0,0);rect(0,0,cv.width,cv.height,'#4d7c46');g.setTransform(s,0,0,s,ox,oy);drawMap();
+ const job=world.job;if(job&&showRoute){g.globalAlpha=.55;const r=world.route();r.forEach((l,i)=>{let pts=l.pts;if(i===0){const on=L.s-L.curS;pts=[{x:L.x,y:L.y},...pts.filter((p,k)=>l.cum[k]>on&&(r.length>1||l.cum[k]<job.at))];if(r.length===1)pts.push({x:job.x,y:job.y})}else if(i===r.length-1)pts=[...pts.filter((p,k)=>l.cum[k]<job.at),{x:job.x,y:job.y}];poly(pts,'#ff2fb3',1.6,[4,3]);const n=r[i+1];if(n)line(l.pts[l.pts.length-1].x,l.pts[l.pts.length-1].y,n.pts[0].x,n.pts[0].y,'#ff2fb3',1.6,[4,3])});g.globalAlpha=1;
+  rect(job.hx-6,job.hy-5,12,10,'#ffd21f');rect(job.hx-1.5,job.hy,3,5,'#7a4b00')}
+ for(const p of world.peds){if(!vis(p.x,p.y))continue;if(p.down>0){rect(p.x-1.8,p.y-.7,3.6,1.4,`hsl(${p.hue},70%,45%)`)}else if(p.duck){circ(p.x,p.y,1,'#ffd21f');circ(p.x+.8,p.y-.6,.6,'#ffd21f')}else{circ(p.x,p.y,1.2,`hsl(${p.hue},70%,45%)`);circ(p.x,p.y,.65,'#f1c9a5')}}
+ const all=world.vehicles.filter(v=>vis(v.x,v.y));for(const v of all)if(!v.lvl&&v!==L)drawVehicle(v);if(!L.lvl)drawVehicle(L);drawBridges();for(const v of all)if(v.lvl&&v!==L)drawVehicle(v);if(L.lvl)drawVehicle(L);
+ // whole-map view: the car is tiny, so mark it with a blinking red dot (wall clock, so it also blinks while paused)
+ const marker=()=>{if(s/dpr<1&&(performance.now()/400|0)%2===0){circ(L.x,L.y,9*dpr/s,'#fff');circ(L.x,L.y,7*dpr/s,'#ff1f1f')}};
+ if(world.job){const j=world.job,k=Math.max(.55,2.2*dpr/s),b=Math.sin(world.t*3)*1.5*k,x=j.hx,y=j.hy-6*k+b;g.globalAlpha=Math.hypot(j.x-world.learner.x,j.y-world.learner.y)<45?.25:1;g.fillStyle='#ff2fb3';g.strokeStyle='#fff';g.lineWidth=.8*k;g.beginPath();g.moveTo(x,y+5*k);g.bezierCurveTo(x-9*k,y-4*k,x-6*k,y-11*k,x,y-11*k);g.bezierCurveTo(x+6*k,y-11*k,x+9*k,y-4*k,x,y+5*k);g.fill();g.stroke();g.textAlign='center';g.textBaseline='middle';g.font=`${7*k}px system-ui`;g.fillStyle='#fff';g.fillText('📦',x,y-5*k);g.textBaseline='alphabetic';g.globalAlpha=1}
+ marker();
+ popups=popups.filter(p=>world.t-p.t<2.2);g.textAlign='center';g.textBaseline='alphabetic';g.font='bold 6px system-ui';
+ popups.forEach(p=>{const y=p.y-9-(world.t-p.t)*5;g.lineWidth=1.6;g.strokeStyle='#000';g.strokeText(p.text,p.x,y);g.fillStyle=p.type==='crash'||p.type==='wreck'?'#ff6b5b':'#ffe14d';g.fillText(p.text,p.x,y)});
+ g.setTransform(dpr,0,0,dpr,0,0);const box2=(x,y,w,h,r)=>{g.fillStyle='#000b';g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+ // speedometer
+ {const k=L.v*3.6,x=cw-118;box2(x,8,110,48,10);g.textAlign='right';g.textBaseline='middle';g.fillStyle=k>L.limit*1.1?'#ff5a4d':'#fff';g.font='bold 26px system-ui';g.fillText(k.toFixed(0),x+55,29);g.font='10px system-ui';g.fillStyle='#8fa0b3';g.fillText('km/h',x+55,47);
+  circ(x+84,32,17,'#d22');circ(x+84,32,13,'#fff');g.fillStyle='#111';g.textAlign='center';g.font='bold 13px system-ui';g.fillText(L.limit,x+84,33);g.textBaseline='alphabetic'}
+ // minimap
+ {const mw=110,mh=mw*H/W,x=cw-mw-8,y=62,k=mw/W;box2(x,y,mw,mh,6);g.strokeStyle='#8fa0b3';g.lineWidth=.7;for(const l of LINKS){g.beginPath();l.pts.forEach((p,i)=>i?g.lineTo(x+p.x*k,y+p.y*k):g.moveTo(x+p.x*k,y+p.y*k));g.stroke()}
+  for(const s of world.signs.keys())if(world.signs[s]&&world.signs[s].lane!==null){const p=world.pointOn(LINKS[s],LINKS[s].gantry);circ(x+p.x*k,y+p.y*k,2,'#ff3b30')}circ(x+L.x*k,y+L.y*k,3,'#ff2fb3');if(world.job){rect(x+world.job.x*k-3,y+world.job.y*k-3,6,6,'#ffd21f')}}
+ // score
+ {const S=world.stats,w=Math.min(150,cw-134),score=Math.round(S.dist-S.fines-S.damage*10+world.delivered*250);box2(8,8,w,62,10);g.textAlign='left';g.fillStyle='#8fa0b3';g.font='10px system-ui';g.fillText('SCORE',18,22);g.fillStyle=score<0?'#ff5a4d':'#fff';g.font='bold 22px system-ui';g.fillText(score,18,44);
+  g.fillStyle='#ffe14d';g.font='11px system-ui';g.fillText('€'+S.fines+' fines',18,60);g.textAlign='right';g.fillStyle='#ff8a7d';g.fillText(S.damage.toFixed(0)+'% dmg',w-2,60)}
+ // age of the brain
+ {const gn=trainer.gen,rides=gn*trainer.N*trainer.eps,hrs=rides*trainer.T/3600,text=`🧠 Gen ${gn} · ${rides.toLocaleString('en')} rides · ≈${hrs<10?hrs.toFixed(1):hrs.toFixed(0)} h driving`;g.font='12px system-ui';g.textAlign='left';const w=g.measureText(text).width+20,y=ch-38;box2(8,y,w,30,8);g.fillStyle='#fff';g.fillText(text,18,y+18);rect(18,y+24,(w-20)*(trainer.i*trainer.eps+trainer.ep)/(trainer.N*trainer.eps),2,'#ff2fb3')}
+ if(world.stats.wreck){g.fillStyle='#000a';g.fillRect(0,0,cw,ch);g.fillStyle='#fff';g.font='bold 20px system-ui';g.textAlign='center';g.fillText('💥 WRECKED — new car coming',cw/2,ch/2)}}
+const LABELS_FACTS=['speed','speed limit','junction near','red light','amber light','green light','blinking light','roundabout sign','priority sign','shark teeth','I turn left','I turn right','right: close','right: speed','left/merge: close','left/merge: speed','oncoming: close','oncoming: speed','ring car: close','ring car: speed','zebra near','walker at zebra','car ahead: close','car ahead: speed','ahead: same way','siren: close','siren: front/back','siren: left/right','cyclist beside','cyclist: speed','on motorway','in left lane','red cross right','red cross left','car in left lane','car in right lane'];
+const LABELS=['speed','speed limit','too fast','junction near','light red/amber','light green','roundabout','I have priority','I must give way','right-hand rule','ring occupied','from right','from left/merge','oncoming','I turn left','zebra + walker','car ahead','closing in','siren near','standing still','too close','brake now','on motorway','in left lane','red cross R+ / L−','cyclist first','other lane busy'];
+function panels(){const S=world.stats,L=world.learner,j=world.job;
+ if(j){const d=world.distanceToJob(),a=Math.atan2(j.y-L.y,j.x-L.x);$('arrow').style.transform=`rotate(${a}rad)`;$('addr').textContent=L.parked>0?'Delivering at '+j.label+'…':L.leaving?'Waiting to pull out':j.label+' · '+(d<1000?Math.round(d/5)*5+' m':(d/1000).toFixed(1)+' km');
+  $('then').textContent='then '+world.queue.map(q=>q.label).join(', ');$('drops').textContent='📦 '+world.delivered}
+ $('status').innerHTML=`Car #${lives}${rookie?' <b>(untrained rookie)</b>':''} · ${(L.v*3.6).toFixed(0)} km/h (limit ${L.limit}) · fines €${S.fines} · damage ${S.damage.toFixed(0)}%`;$('dmg').style.width=S.damage+'%';
+ const n=$('net'),c=n.getContext('2d');const names=mode==='facts'?LABELS_FACTS:LABELS,nh=names.length*11+8;n.width=n.clientWidth;n.height=nh;c.clearRect(0,0,n.width,nh);c.font='11px system-ui';
+ (L.inputs||[]).forEach((v,i)=>{c.fillStyle='#8fa0b3';c.textAlign='right';c.fillText(names[i],104,i*11+10);c.fillStyle='#2c3642';c.fillRect(110,i*11+3,n.width-172,7);c.fillStyle='#5eead4';c.fillRect(110,i*11+3,(n.width-172)*Math.min(1,Math.abs(v)),7)});
+ const o=L.out||0,x=n.width-45;c.fillStyle='#2c3642';c.fillRect(x,20,18,200);c.fillStyle=o>0?'#30e060':'#ff3b30';c.fillRect(x,120,18,-o*100);c.fillStyle='#fff';c.textAlign='center';c.fillText('GAS',x+9,14);c.fillText('BRAKE',x+9,235);
+ c.fillText('LANE',x+9,264);c.fillText((L.out2||0)>0?'left':'right',x+9,278)}
+function learning(){const h=trainer.history,other=mode==='facts'?'hints':'facts',o=(store.get(other)||{}).h||[],c=$('chart'),x=c.getContext('2d');c.width=c.clientWidth;x.clearRect(0,0,c.width,110);
+ const max=Math.max(100,...h.map(m=>m.finesKm),...o.map(m=>m.finesKm)),n=Math.max(h.length,o.length);
+ const plot=(d,col,dash)=>{x.strokeStyle=col;x.lineWidth=2;x.setLineDash(dash);x.beginPath();d.forEach((m,i)=>{const px=n<2?0:i/(n-1)*(c.width-4)+2,py=104-m.finesKm/max*86;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();x.setLineDash([])};
+ const col={facts:'#ff2fb3',hints:'#5eead4'};plot(o,col[other],[4,4]);plot(h,col[mode],[]);
+ x.font='10px system-ui';x.fillStyle='#8fa0b3';x.fillText('€'+(max|0),2,9);x.textAlign='right';x.fillStyle=col.facts;x.fillText('— facts',c.width-52,9);x.fillStyle=col.hints;x.fillText('— hints',c.width-4,9);x.textAlign='left';
+ const last=h[h.length-1],first=h[0];
+ $('gen').innerHTML=last?`Generation ${trainer.gen} · €${last.finesKm|0}/km · ${last.speedKmh.toFixed(0)} km/h avg`:'First generation is practising…';
+ const rows=[['red','Red light'],['yield','Priority'],['zebra','Zebra'],['speed','Speeding'],['emergency','Emergency'],['block','Obstructing'],['distance','Tailgating'],['bike','Cyclists'],['cross','Red cross'],['keepleft','Left-lane hogging'],['crash','Crashes']];
+ $('rules').innerHTML='<tr><th>rule</th><th>gen 1</th><th>now</th></tr>'+rows.map(([k,n])=>`<tr><td>${n}</td><td>${first?first.per[k].toFixed(1):'–'}</td><td>${last?last.per[k].toFixed(1):'–'}</td></tr>`).join('')}
+let prev=performance.now(),acc=0,pc=0;
+function frame(now){const el=Math.min(.1,(now-prev)/1000);prev=now;
+ if(!paused){acc+=el*speed;let n=0;while(acc>.04&&n++<40){acc-=.04;world.step(.04);
+     for(const e of world.events){popups.push(e);log.unshift(e.text)}world.events.length=0}
+   if(world.stats.wreck){wreckAt=wreckAt||now;if(now-wreckAt>2500){lives++;newCar()}}}
+ draw();
+ if(++pc%8===0){panels();log.length=Math.min(log.length,5);$('log').innerHTML=log.map(t=>`<div>${t}</div>`).join('')}
+ if(training){const end=performance.now()+10;while(performance.now()<end){if(trainer.tick()){learning();store.set({w:Array.from(trainer.champion.w),h:trainer.history.slice(-300),g:trainer.gen});
+       if(!rookie){world.learner.brain=trainer.champion}break}}
+  if(pc%60===0&&trainer.gen===0)$('gen').textContent=`First generation is practising… ${trainer.i}/${trainer.N}`}
+ requestAnimationFrame(frame)}
+const followLabel=()=>$('follow').textContent=follow?'Show map':'Follow car';followLabel();
+$('follow').onclick=()=>{follow=!follow;zoom=1;cam={x:W/2,y:H/2};followLabel()};
+let showRoute=false;try{showRoute=localStorage.getItem('rrvRoute')==='1'}catch(e){}
+const routeBtn=()=>$('route').textContent='Route: '+(showRoute?'on':'off');routeBtn();
+$('route').onclick=()=>{showRoute=!showRoute;try{localStorage.setItem('rrvRoute',showRoute?'1':'0')}catch(e){}routeBtn();draw()};
+$('skip').onclick=()=>{const L=world.learner;L.parked=0;L.leaving=false;world.nextJob();panels()};
+$('zin').onclick=()=>zoom=Math.min(8,zoom*1.4);$('zout').onclick=()=>zoom=Math.max(follow?.35:1,zoom/1.4);
+$('lane').onclick=()=>{const L=world.learner;let best=null,bd=1e9;world.signs.forEach((sg,i)=>{if(!sg||sg.lane!==null)return;const l=LINKS[i],p=world.pointOn(l,l.gantry),d=Math.hypot(p.x-L.x,p.y-L.y);if(d<bd){bd=d;best=sg}});if(best){best.lane=Math.random()<.5?0:1;best.t=40}};
+const modeLabel=()=>$('mode').textContent=mode==='facts'?'Brain: facts only':'Brain: with hints';modeLabel();
+$('mode').onclick=()=>{mode=mode==='facts'?'hints':'facts';try{localStorage.setItem('rrvMode',mode)}catch(e){}modeLabel();init(true);learning()};
+$('speed').onclick=()=>{speed=speed===1?3:speed===3?8:1;$('speed').textContent=`Speed ${speed}×`};
+$('train').onclick=()=>{training=!training;$('train').classList.toggle('on',training);$('train').textContent='Training: '+(training?'on':'off')};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};
+$('brk').onclick=()=>{const c=world.lights.map((l,i)=>l&&!(l.broken>0)?i:-1).filter(i=>i>=0);if(c.length){const n=c.sort((a,b)=>Math.hypot(NODES[a].x-world.learner.x,NODES[a].y-world.learner.y)-Math.hypot(NODES[b].x-world.learner.x,NODES[b].y-world.learner.y))[0];world.breakLight(n)}};
+$('rookie').onclick=()=>{rookie=!rookie;$('rookie').textContent=rookie?'Back to trained car':'Watch a rookie';lives++;newCar()};
+$('reset').onclick=()=>{store.del();init(false);learning()};
+let drag=null;
+cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,moved:false};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<8)return;
+ if(!drag.moved&&follow){follow=false;zoom=view.s/Math.min(cv.width/W,cv.height/H);followLabel()}drag.moved=true;const d=cv.width/cv.clientWidth;cam.x-=dx*d/view.s;cam.y-=dy*d/view.s;drag.x=e.clientX;drag.y=e.clientY};
+cv.onpointerup=e=>{if(drag&&!drag.moved){const r=cv.getBoundingClientRect(),d=cv.width/r.width,x=((e.clientX-r.left)*d-view.ox)/view.s,y=((e.clientY-r.top)*d-view.oy)/view.s,n=NODES.find(n=>world.lights[n.id]&&Math.hypot(n.x-x,n.y-y)<22);if(n)world.breakLight(n.id);else{let best=null,bd=14;for(const l of LINKS){if(!l.road||l.kind!=='street')continue;const a=l.pts[0],t=(x-a.x)*l.u0x+(y-a.y)*l.u0y,side=(y-a.y)*l.u0x-(x-a.x)*l.u0y,d=Math.abs(side),ad=t>0&&t<l.len&&address(l,t);if(ad&&d+(side<-1?6:0)<bd){bd=d+(side<-1?6:0);best=ad}}if(best){world.setJob(best);panels()}}}drag=null};
+init(true);learning();requestAnimationFrame(frame);
+</script></body></html>
