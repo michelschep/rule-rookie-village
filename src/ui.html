@@ -70,7 +70,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 const $=id=>document.getElementById(id);
 let mode='facts';try{mode=localStorage.getItem('rrvMode')||'facts'}catch(e){}
 const key=(m=mode)=>'rrv4-'+m,store={get(m){try{return JSON.parse(localStorage.getItem(key(m)))}catch(e){return null}},set(v){try{localStorage.setItem(key(),JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(key())}catch(e){}}};
-let trainer,world,brain,training=true,paused=false,speed=1,follow=innerWidth<860,rookie=false,lives=1,wreckAt=0,log=[],popups=[],seed=Date.now()%1e9|0;
+let trainer,world,brain,training=true,paused=false,speed=1,follow=true,rookie=false,lives=1,wreckAt=0,log=[],popups=[],seed=Date.now()%1e9|0;
 function init(load){trainer=new Trainer(seed++,{mode});const s=load&&store.get();
  if(s&&s.w&&s.w.length===trainer.champion.w.length){trainer.champion=new Brain(Float32Array.from(s.w),mode);trainer.pop[0]=trainer.champion;for(let i=1;i<16;i++){const c=new Brain(Float32Array.from(s.w),mode);for(let j=0;j<c.w.length;j++)c.w[j]+=(Math.random()-.5)*.2;trainer.pop[i]=c}trainer.history=s.h;trainer.gen=s.g}
  rookie=false;newWorld(42);lives=1;log=[];$('log').innerHTML=''}
